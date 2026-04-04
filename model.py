@@ -80,17 +80,17 @@ class PositionalEncoding(nn.Module):
         self.P[..., 1::2] = torch.cos(X)
 
     def forward(self, x):
-        return x + self.P[x.shape[-2]]
+        return x + self.P[None, : x.shape[1], :]
 
 
 class Model(nn.Module):
     def __init__(self, vocab_size, cdim=64):
         super().__init__()
         self.embedding = nn.Embedding(vocab_size, cdim)
-        # self.inpos_embedding = nn.Embedding(30, cdim) 绝对位置编码
+        # self.inpos_embedding = nn.Embedding(30, cdim)  # 绝对位置编码
         # self.outpos_embedding = nn.Embedding(20, cdim)
         self.encoder_self_attn1 = SelfAttention(masked=0, cdim=cdim)
-        self.encoder_self_attn2 = SelfAttention(masked=0, cdim=cdim)
+        # self.encoder_self_attn2 = SelfAttention(masked=0, cdim=cdim)
         self.decoder_self_attn = SelfAttention(masked=1, cdim=cdim)
         self.cross_attn = CrossAttention(cdim=cdim)
         self.out_mlp = OutMLP(vocab_size, cdim=cdim)
@@ -98,10 +98,16 @@ class Model(nn.Module):
         self.pos_encode = PositionalEncoding(dim=cdim)
 
     def forward(self, in_val, outp):
-        in_val = self.embedding(in_val) + self.pos_encode(in_val)
-        outp = self.embedding(outp) + self.pos_encode(outp)
+        in_val = self.pos_encode(self.embedding(in_val))
+        outp = self.pos_encode(self.embedding(outp))
+        # in_val = self.embedding(in_val) + self.inpos_embedding(
+        #     torch.arange(in_val.shape[1], device=in_val.device)
+        # )
+        # outp = self.embedding(outp) + self.outpos_embedding(
+        #     torch.arange(outp.shape[1], device=outp.device)
+        # )
         in_val = self.encoder_self_attn1(in_val)
-        in_val = self.encoder_self_attn2(in_val)
+        # in_val = self.encoder_self_attn2(in_val)
         outp = self.decoder_self_attn(outp)
         outp = self.cross_attn(in_val, outp)
         return self.out_mlp(outp)
